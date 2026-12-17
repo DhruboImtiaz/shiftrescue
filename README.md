@@ -6,6 +6,25 @@ Each event supports **80 volunteers, 24 shifts and 1–8 people per shift** on o
 
 [Live site](https://shiftrescue.netlify.app/) · [Detailed setup and operations guide](docs/guide.md)
 
+## Current architecture
+
+When a volunteer drops out, a coordinator can enter a change manually or describe it in the browser. The [Netlify function](netlify/functions/api.mjs) routes both paths through the same [scheduling rules](src/scheduler.mjs).
+
+```mermaid
+flowchart TD
+    UI["Coordinator workspace"] --> API["Node.js API on Netlify"]
+    API -->|Sign in| Auth["Supabase Auth"]
+    API <-->|Optional interpretation| AI["Gemma and transcription"]
+    API -->|Manual or interpreted changes| Engine["Constraint scheduler"]
+    Engine --> Preview["Signed preview in browser"]
+    Preview -->|Coordinator confirms| Apply["API rechecks the schedule"]
+    Apply -->|Check role and event version| DB[("Supabase Postgres")]
+```
+
+- **Input.** Google transcribes voice notes into editable text. Gemma translates a request into structured changes and can draft an event from a roster photo. Manual scheduling works without either service.
+- **Preview.** The scheduler checks availability, skills, staffing, overlapping shifts and hour limits. For a saved event, the API [signs the preview](src/proposals.mjs) for the coordinator, event and version. It expires after ten minutes.
+- **Save.** When the coordinator confirms, the [API](src/api.mjs) verifies the preview and checks the schedule again. [Postgres](supabase/schema.sql) checks edit access and the event version before saving the schedule and activity together. If another coordinator saved first, the stale preview cannot overwrite their changes.
+
 ## Start using ShiftRescue
 
 1. Sign in or create an account from the home page.
